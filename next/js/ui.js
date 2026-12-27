@@ -4,7 +4,7 @@ import { post } from "./api.js";
 import { app } from "./state.js";
 
 // The private panel has fewer sections: a link to one it lacks is plain text there.
-const reachable = (href) => !app.private || /^#\/(products|licenses?|installations|policies|activity)\b/.test(href);
+const reachable = (href) => !app.private || /^#\/(products|licenses?|installations|positions|policies|activity)\b/.test(href);
 export const link = (href, text, cls) => (reachable(href) ? h("a", { href, class: cls }, text) : h("span", null, text));
 export const instHref = (id, tab) => "#/installations/" + id + (tab ? "/" + tab : "");
 export const productOf = (id) => app.products.find((p) => p.id === id);

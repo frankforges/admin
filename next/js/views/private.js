@@ -4,6 +4,8 @@ import { t, ago, dateTime } from "../i18n.js";
 import { get, post } from "../api.js";
 import { app } from "../state.js";
 import { adminOnly, button, confirm, dialog, empty, field, filterBar, licenseBadge, link, productOf, section, select, table, toast } from "../ui.js";
+import { editNickname } from "./device.js";
+import { licenseTabs, readRequests, requestsView } from "./requests.js";
 import { licenseHref, licenseName, pauseButtons } from "./license.js";
 
 async function createLicense() {
@@ -17,12 +19,14 @@ async function createLicense() {
   if (done) { toast(t("new.license.done")); location.hash = licenseHref(done.licenseId); }
 }
 
-export async function privateLicenses(_, params) {
-  const { licenses } = await get("/api/licensing"), set = (key) => (e) => app.setParams({ ...params, [key]: e.target.value });
+export async function privateLicenses([tab = "licenses"], params) {
+  const [{ licenses }, q] = await Promise.all([get("/api/licensing"), readRequests()]);
+  if (tab !== "licenses") return h("div", null, h("h1", null, t("licenses.tab.licenses")), licenseTabs(q, tab), requestsView(q, tab));
+  const set = (key) => (e) => app.setParams({ ...params, [key]: e.target.value });
   const list = licenses.filter((l) => (!params.product || l.productId === params.product) && (!params.status || l.status === params.status));
   const product = select([["", t("all")], ...app.products.map((p) => [p.id, p.name])], params.product ?? "", set("product")), status = select([["", t("all")], ...["active", "paused", "expired", "revoked"].map((s) => [s, t("license." + s)])], params.status ?? "", set("status"));
   product.id = "lic-p"; status.id = "lic-s";
-  return h("div", null, h("div", { class: "head" }, h("h1", null, t("licenses.tab.licenses")), adminOnly(button(t("new.license"), createLicense, { kind: "primary" }))),
+  return h("div", null, h("div", { class: "head" }, h("h1", null, t("licenses.tab.licenses")), adminOnly(button(t("new.license"), createLicense, { kind: "primary" }))), licenseTabs(q, tab),
     licenses.length > 0 && filterBar([field(t("licenses.product"), product), field(t("licenses.status"), status)], params, ["product", "status"]),
     !licenses.length ? empty(t("new.none")) : !list.length ? empty(t("licenses.none")) : table([
       { label: t("licenses.license.one"), cell: (l) => [link(licenseHref(l.id), licenseName(l)), h("small", null, l.id)] }, { label: t("licenses.product"), cell: (l) => productOf(l.productId).name },
@@ -57,13 +61,13 @@ export async function pairingList() {
 }
 
 // Buttons of the installation page.
-export function privateActions(i) {
+export function privateActions(i, x) {
   const link = async () => {
     const { control } = await licensePicker(i.productId, i.licenseId ?? ""); control.options[0].textContent = t("link.none");
     if (await dialog(t("link.title"), [h("p", null, t("link.help")), field(t("inst.license"), control)], { onOk: () => post(`/api/installations/${i.id}/link`, { licenseId: control.value || null }) })) { toast(t("link.done")); app.refresh(); }
   };
   return adminOnly(
-    button(t("inst.rename"), async () => { const input = h("input", { value: i.alias, maxlength: 60 }); if (await dialog(t("inst.rename"), field(t("licenses.alias"), input, t("inst.alias.help")), { onOk: () => post(`/api/installations/${i.id}/rename`, { alias: input.value }) })) { toast(t("inst.renamed")); app.refresh(); } }),
+    button(t("dev.nickname.edit"), () => editNickname(i.id, x)),
     !i.removed && button(t(i.licenseId ? "link.change" : "link.title"), link, { kind: i.licenseId ? "" : "primary" }),
     !i.removed && button(t("identity.revoke"), async () => { if (await confirm(t("identity.revoke"), t("identity.revoke.ask", { alias: i.alias }), t("identity.revoke"))) { await post(`/api/installations/${i.id}/revoke`); toast(t("identity.revoked")); app.refresh(); } }));
 }

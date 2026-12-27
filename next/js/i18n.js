@@ -18,6 +18,8 @@ const formats = {
 };
 const format = (kind) => (value) => (value ? formats[kind].format(new Date(value)) : "");
 export const date = format("date"), dateTime = format("dateTime"), exact = format("exact");
+// Execution times keep the digits that arrived, up to milliseconds.
+export const exactMs = (value) => { const f = /\.(\d{1,3})/.exec(value ?? "")?.[1]; return exact(value) + (f && Number(f) ? "." + f.padEnd(3, "0") : ""); };
 export const day = (iso) => formats.date.format(new Date(iso + "T12:00:00Z")); // a plain YYYY-MM-DD
 
 const relative = new Intl.RelativeTimeFormat(locale, { numeric: "auto" });

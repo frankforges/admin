@@ -6,6 +6,8 @@ import { accessBadge, adminOnly, badge, button, confirm, dialog, empty, facts, f
 import { installationTable } from "./installations.js";
 import { capabilityTable, fieldValue } from "./policies.js";
 import { licenseHref } from "./license.js";
+import { devicePanel } from "./device.js";
+import { eraseButton, positionsView } from "./positions.js";
 import { privateActions } from "./private.js";
 
 function summary(i, product) {
@@ -68,13 +70,13 @@ function functions(i, product) {
 }
 
 export default async function installation([id, tab = "summary"], params) {
-  const i = await get("/api/installations/" + encodeURIComponent(id)), product = productOf(i.productId);
+  const i = await get("/api/installations/" + encodeURIComponent(id)), x = app.private ? await get(`/api/installations/${encodeURIComponent(id)}/extra`) : null, product = productOf(i.productId);
   const items = [["summary", t("inst.tab.summary"), instHref(id)], ["updates", t("inst.tab.updates"), instHref(id, "updates")], !app.private && ["features", t("inst.tab.functions"), instHref(id, "features")],
-    product.modules.includes("operations") && ["operations", t("inst.tab.operations"), instHref(id, "operations")], isAdmin() && !app.private && ["simulator", t("inst.tab.simulator"), instHref(id, "simulator")]].filter(Boolean);
-  const body = { updates: updates, features: functions, simulator: app.demo?.simulator, operations: app.demo && ((x) => app.demo.operations(x, params)) }[tab] ?? summary;
+    app.private && isAdmin() && ["positions", t("pos.title"), instHref(id, "positions")], product.modules.includes("operations") && ["operations", t("inst.tab.operations"), instHref(id, "operations")], isAdmin() && !app.private && ["simulator", t("inst.tab.simulator"), instHref(id, "simulator")]].filter(Boolean);
+  const body = { ...(x && { summary: (...a) => [devicePanel(i, x), summary(...a)], positions: async () => [...await positionsView([{ id: i.id, name: i.alias }], params), h("div", { class: "row-actions block" }, eraseButton(i))] }), updates: updates, features: functions, simulator: app.demo?.simulator, operations: app.demo && ((x) => app.demo.operations(x, params)) }[tab] ?? (x ? (...a) => [devicePanel(i, x), summary(...a)] : summary);
   return h("div", null, link("#/installations", t("nav.installations"), "crumb"),
-    h("div", { class: "head" }, h("div", null, h("h1", null, i.alias), h("p", { class: "sub" }, link("#/products/" + product.id, product.name), " ", versionText(i.versions.observed?.version), " ", accessBadge(i), " ", !i.removed && freshBadge(i))),
-      h("div", { class: "row-actions" }, app.private ? privateActions(i) : adminOnly(
+    h("div", { class: "head" }, h("div", null, h("h1", null, x ? x.license?.alias ?? x.short : i.alias), h("p", { class: "sub" }, x && (x.license || x.nickname) && h("span", null, [x.license && x.short, x.nickname].filter(Boolean).join(", ")), link("#/products/" + product.id, product.name), " ", versionText(i.versions.observed?.version), " ", accessBadge(i), " ", !i.removed && freshBadge(i))),
+      h("div", { class: "row-actions" }, app.private ? privateActions(i, x) : adminOnly(
         button(t("inst.rename"), async () => { const input = h("input", { value: i.alias, maxlength: 60 }); if (await dialog(t("inst.rename"), field(t("licenses.alias"), input, t("inst.alias.help")), { onOk: () => post(`/api/installations/${id}/rename`, { alias: input.value }) })) { toast(t("inst.renamed")); app.refresh(); } }),
         i.removed === "archived" ? button(t("inst.restore"), async () => { await post(`/api/installations/${id}/restore`); toast(t("inst.restored")); app.refresh(); })
           : !i.removedAt && button(t("inst.archive"), async () => { if (await confirm(t("inst.archive"), t("inst.archive.ask"), t("inst.archive"))) { await post(`/api/installations/${id}/archive`); toast(t("inst.archived")); app.refresh(); } })))),

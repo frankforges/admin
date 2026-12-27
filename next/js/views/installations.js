@@ -1,7 +1,6 @@
 import { h } from "../dom.js";
 import { t } from "../i18n.js";
 import { get } from "../api.js";
-import { pairingList } from "./private.js";
 import { app } from "../state.js";
 import { accessBadge, empty, field, filterBar, freshBadge, holderLink, instHref, link, offerCell, productOf, reportedVersion, select, table, tp, when } from "../ui.js";
 
@@ -25,7 +24,7 @@ export default async function installations(_, params) {
     .sort((a, b) => (b.versions.lastContact?.at ?? "").localeCompare(a.versions.lastContact?.at ?? ""));
   const all_ = ["", t("all")];
   const pick = (id, key, options) => { const s = select([all_, ...options], params[key] ?? "", set(key)); s.id = id; return s; };
-  return h("div", null, h("h1", null, t("inst.title")), app.private && await pairingList(), app.private && h("h2", { class: "block" }, t("inst.registered")),
+  return h("div", null, h("h1", null, t("inst.title")),
     all.length > 0 && filterBar([
       field(t("search.label"), h("input", { type: "search", id: "inst-q", value: params.q ?? "", onchange: set("q") })),
       field(t("inst.filter.product"), pick("inst-p", "product", app.products.map((p) => [p.id, p.name]))),

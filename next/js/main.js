@@ -6,7 +6,10 @@ import { button, confirm, empty, instHref, isAdmin, toast, tp } from "./ui.js";
 import { productList, productDetail } from "./views/products.js";
 import license from "./views/license.js";
 import { privateLicenses } from "./views/private.js";
+import inventory from "./views/inventory.js";
 import installations from "./views/installations.js";
+import positions from "./views/positions.js";
+import { readRequests } from "./views/requests.js";
 import installation from "./views/installation.js";
 import policies from "./views/policies.js";
 import activity from "./views/activity.js";
@@ -14,12 +17,13 @@ import activity from "./views/activity.js";
 // The demo has more sections, a search box and simulators. The site for GitHub Pages is built without them.
 const demo = isPrivate ? null : await import("./demo.js"); app.demo = demo;
 
-const NAV = [["home", "home"], ["products", "products"], ["licenses", "licenses"], ["installations", "installations"], ["policies", "policies"], ["health", "health"], ["activity", "activity"]];
+const NAV = [["home", "home"], ["products", "products"], ["licenses", "licenses"], ["installations", "installations"], ["positions", "positions"], ["policies", "policies"], ["health", "health"], ["activity", "activity"]];
 const ROUTES = {
   ...demo?.routes, products: (a, p) => (a[0] ? productDetail(a, p) : productList(a, p)), licenses: (a, p) => (app.private ? privateLicenses(a, p) : demo.routes.licenses(a, p)), license: license,
-  installations: (a, p) => (a[0] ? installation(a, p) : installations(a, p)), policies: policies, activity: activity,
+  installations: (a, p) => (app.private && [undefined, "managed"].includes(a[0]) ? inventory(a, p) : a[0] ? installation(a, p) : installations(a, p)), positions: positions, policies: policies, activity: activity,
 };
-const PRIVATE = ["products", "licenses", "installations", "policies", "activity"];
+const PRIVATE = ["products", "licenses", "installations", "positions", "policies", "activity"];
+const shown = (name, boot) => (boot.private ? PRIVATE.includes(name) && (name !== "positions" || boot.operator.role === "admin") : name !== "positions");
 const main = h("main", { id: "main", tabindex: "-1" });
 let turn = 0, timer = null, shownPath = null;
 
@@ -84,7 +88,7 @@ async function start() {
   Object.assign(app, { async reload() { describe(await get("/api/bootstrap")); await render(); }, operator: boot.operator, operators: boot.operators, refresh: render,
     later(ms) { clearTimeout(timer); timer = setTimeout(() => { if (!document.querySelector("dialog[open]")) render(); else app.later(ms); }, ms); },
     setParams(params) { const clean = Object.entries(params).filter(([, v]) => v); location.hash = "#/" + where().path + (clean.length ? "?" + new URLSearchParams(clean) : ""); } });
-  const nav = h("nav", { id: "nav", "aria-label": t("nav.label") }, NAV.filter(([name]) => !boot.private || PRIVATE.includes(name)).map(([name, key]) => h("a", { href: "#/" + name, "data-name": name }, tp("nav." + key))));
+  const nav = h("nav", { id: "nav", "aria-label": t("nav.label") }, NAV.filter(([name]) => shown(name, boot)).map(([name, key]) => h("a", { href: "#/" + name, "data-name": name }, tp("nav." + key))));
   const toggle = h("button", { type: "button", class: "menu-toggle", "aria-expanded": "false", "aria-controls": "nav", onclick: () => open(nav.dataset.open !== "1") }, t("nav.menu"));
   const open = (yes) => { nav.dataset.open = yes ? "1" : ""; toggle.setAttribute("aria-expanded", String(yes)); };
   root.replaceChildren(
@@ -96,5 +100,6 @@ async function start() {
   addEventListener("hashchange", () => { open(false); render(); });
   nav.addEventListener("keydown", (e) => { if (e.key === "Escape" && nav.dataset.open === "1") { open(false); toggle.focus(); } });
   await render();
+  if (app.private) readRequests().catch(() => {}); // only for the number in the menu
 }
 start();
