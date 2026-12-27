@@ -10,12 +10,18 @@ const small = (...x) => h("small", null, x);
 function catalogPanel(state) {
   const open = state.mode === "public", readings = state.products.flatMap((p) => p.readings.map((r) => ({ ...r, product: productOf(p.id).name })));
   const none = open && !readings.some((r) => r.readAt), trouble = readings.some((r) => r.error);
+  // The private server reads one address per request, so none of them takes too long.
+  const readAll = async () => {
+    const { products } = await get("/api/catalog"), all = products.flatMap((p) => p.readings.map((r) => post("/api/catalog/refresh", { reading: r.id }).then(() => null, (error) => error)));
+    const errors = (await Promise.all(all)).filter(Boolean); if (errors.length && errors.length === all.length) throw errors[0];
+  };
   const change = async (mode) => {
     if (mode === "public" && !(await confirm(t("cat.turnOn"), tp("cat.ask"), t("cat.turnOn"), { danger: false }))) return;
-    await post("/api/catalog/mode", { mode }); toast(tp(mode === "public" ? "cat.on" : "cat.off")); await app.reload();
+    await post("/api/catalog/mode", app.private ? { mode, read: false } : { mode }); if (app.private && mode === "public") await readAll().catch((error) => { if (error.code !== "refresh_wait") throw error; });
+    toast(tp(mode === "public" ? "cat.on" : "cat.off")); await app.reload();
   };
   const refresh = async () => {
-    await post("/api/catalog/refresh"); await app.reload();
+    await (app.private ? readAll() : post("/api/catalog/refresh")); await app.reload();
     const after = await get("/api/catalog"), bad = after.products.some((p) => p.readings.some((r) => r.error));
     toast(t(bad ? "cat.partial" : "cat.refreshed"), { bad });
   };
